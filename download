@@ -1,0 +1,216 @@
+import { useState, useEffect } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { useApp } from '../context/AppContext';
+import { ArrowRight, ArrowLeft, CheckCircle, Send } from 'lucide-react';
+
+export default function ServiceBuilderPage() {
+  const { slug } = useParams();
+  const { state, dispatch } = useApp();
+  const th = state.theme.themes[state.theme.currentTheme];
+  const service = state.dynamicServices.find(s => s.slug === decodeURIComponent(slug || '') && s.active);
+
+  // Track view
+  useEffect(() => { if (service) dispatch({ type: 'UPDATE_DYNAMIC_SERVICE', payload: { ...service } }); }, []);
+
+  type Phase = 'landing' | 'steps' | 'done';
+  const [phase, setPhase] = useState<Phase>('landing');
+  const [stepIndex, setStepIndex] = useState(0);
+  const [answers, setAnswers] = useState<{ stepId: string; stepTitle: string; answer: string }[]>([]);
+  const [clientName, setClientName] = useState('');
+  const [clientEmail, setClientEmail] = useState('');
+
+  if (!service) return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-50"><div className="text-center"><div className="text-6xl mb-4">😕</div><h2 className="text-2xl font-bold">الخدمة غير موجودة</h2><Link to="/" className="text-rose-600 hover:underline block mt-2">العودة للرئيسية</Link></div></div>
+  );
+
+  const steps = service.steps || [];
+
+  // If no steps configured, show simple landing
+  if (steps.length === 0) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <div className={`bg-gradient-to-br ${th.gradientClass} py-16`}><div className="max-w-7xl mx-auto px-4 text-center"><div className="w-16 h-16 mx-auto bg-white/20 rounded-2xl flex items-center justify-center mb-4 text-3xl">{service.icon}</div><h1 className="text-3xl sm:text-4xl font-black text-white mb-3">{service.name}</h1><p className="text-white/80">{service.description}</p></div></div>
+        <div className="max-w-4xl mx-auto px-4 py-10"><div className="bg-white rounded-2xl p-6 sm:p-10 shadow-sm border"><div className="prose prose-lg max-w-none rtl" dangerouslySetInnerHTML={{ __html: service.pageContent }} /></div></div>
+        <style>{`.prose h2{font-size:1.6rem;font-weight:800;margin:1.5rem 0 .75rem}.prose p{margin-bottom:.75rem;line-height:1.9;color:#4b5563;font-size:1.05rem}`}</style>
+      </div>
+    );
+  }
+
+  // LANDING PAGE
+  if (phase === 'landing') {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <div className={`bg-gradient-to-br ${th.gradientClass} py-16 sm:py-24`}>
+          <div className="max-w-4xl mx-auto px-4 text-center">
+            <div className="w-16 h-16 mx-auto bg-white/20 rounded-2xl flex items-center justify-center mb-4 text-3xl">{service.icon}</div>
+            <h1 className="text-3xl sm:text-5xl font-black text-white mb-4">{service.name}</h1>
+            <p className="text-white/80 text-lg mb-8">{service.description}</p>
+            {service.price && (
+              <div className="inline-flex items-center gap-2 bg-white/20 backdrop-blur-sm px-6 py-3 rounded-full mb-6">
+                <span className="text-white font-black text-2xl">{service.price}</span>
+                {service.duration && <span className="text-white/70 text-sm">/ {service.duration}</span>}
+              </div>
+            )}
+            {service.discountPercent && <p className="text-amber-200 text-sm mb-4">{service.discountPercent}</p>}
+            <button onClick={() => { setPhase('steps'); setStepIndex(0); setAnswers([]); }} className={`px-10 py-4 bg-white font-black text-lg rounded-xl hover:bg-gray-50 transition-all shadow-2xl hover:-translate-y-0.5`} style={{ color: th.primary }}>ابدأ الآن</button>
+          </div>
+        </div>
+        <div className="max-w-4xl mx-auto px-4 py-10"><div className="bg-white rounded-2xl p-6 sm:p-10 shadow-sm border"><div className="prose prose-lg max-w-none rtl" dangerouslySetInnerHTML={{ __html: service.pageContent }} /></div></div>
+        <style>{`.prose h2{font-size:1.6rem;font-weight:800;margin:1.5rem 0 .75rem}.prose p{margin-bottom:.75rem;line-height:1.9;color:#4b5563;font-size:1.05rem}.prose ul{padding-right:1.5rem}`}</style>
+      </div>
+    );
+  }
+
+  // STEPS FLOW
+  if (phase === 'steps') {
+    if (stepIndex >= steps.length) {
+      // All steps done - show contact/submit
+      const handleSubmit = () => {
+        dispatch({ type: 'ADD_SUBMISSION', payload: { id: Date.now().toString(), serviceId: service.id, serviceName: service.name, answers, clientName, clientEmail, status: 'new', date: new Date().toISOString().split('T')[0] } });
+        setPhase('done');
+      };
+
+      // Find result step
+      const resultStep = steps.find(s => s.type === 'result');
+      const contactStep = steps.find(s => s.type === 'result' && s.contactMethod);
+
+      return (
+        <div className="min-h-screen bg-gray-50 flex items-center justify-center py-16">
+          <div className="max-w-xl mx-auto px-4 w-full">
+            <div className="bg-white rounded-3xl p-8 shadow-xl border text-center space-y-5">
+              <CheckCircle size={48} className="mx-auto text-green-500" />
+              <h2 className="text-2xl font-black text-gray-900">{resultStep?.title || 'تم إكمال جميع الخطوات!'}</h2>
+              {resultStep?.description && <div className="text-gray-600 text-sm" dangerouslySetInnerHTML={{ __html: resultStep.description }} />}
+
+              <div className="bg-gray-50 rounded-xl p-4 text-right space-y-2">
+                {answers.map((a, i) => (<div key={i} className="text-sm"><span className="text-gray-400">{a.stepTitle}:</span> <span className="font-medium text-gray-700">{a.answer}</span></div>))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input type="text" value={clientName} onChange={e => setClientName(e.target.value)} placeholder="اسمك" className="px-4 py-3 bg-gray-50 border rounded-xl text-sm" />
+                <input type="email" value={clientEmail} onChange={e => setClientEmail(e.target.value)} placeholder="بريدك الإلكتروني" className="px-4 py-3 bg-gray-50 border rounded-xl text-sm" />
+              </div>
+
+              {contactStep?.contactMethod === 'whatsapp' && contactStep.contactValue && (
+                <a href={`https://wa.me/${contactStep.contactValue.replace(/\D/g, '')}?text=${encodeURIComponent(`طلب جديد على ${service.name}: \n${answers.map(a => `• ${a.stepTitle}: ${a.answer}`).join('\n')}`)}`} target="_blank" rel="noopener" className="w-full flex items-center justify-center gap-2 py-3.5 bg-green-500 text-white font-bold rounded-xl hover:bg-green-600 transition-all shadow-lg" onClick={handleSubmit}>
+                  <Send size={18} /> تواصل عبر واتساب
+                </a>
+              )}
+              {contactStep?.contactMethod === 'email' && contactStep.contactValue && (
+                <a href={`mailto:${contactStep.contactValue}`} className="w-full flex items-center justify-center gap-2 py-3.5 bg-blue-500 text-white font-bold rounded-xl hover:bg-blue-600 transition-all shadow-lg" onClick={handleSubmit}>
+                  <Send size={18} /> تواصل عبر البريد
+                </a>
+              )}
+              {(!contactStep || !contactStep.contactMethod) && (
+                <button onClick={handleSubmit} className={`w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r ${th.gradientClass} text-white font-bold rounded-xl hover:opacity-90 shadow-lg`}>
+                  <Send size={18} /> إرسال
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const step = steps[stepIndex];
+    const currentAnswer = answers.find(a => a.stepId === step.id);
+
+    const goNext = (value?: string) => {
+      const ans = value || currentAnswer?.answer || '';
+      if (ans && currentAnswer) {
+        setAnswers(prev => prev.map(a => a.stepId === step.id ? { ...a, answer: ans } : a));
+      } else if (ans) {
+        setAnswers(prev => [...prev, { stepId: step.id, stepTitle: step.title, answer: ans }]);
+      }
+      setStepIndex(i => i + 1);
+    };
+
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center py-16">
+        <div className="max-w-xl mx-auto px-4 w-full">
+          {/* Progress bar */}
+          <div className="mb-6">
+            <div className="flex items-center justify-between text-xs text-gray-400 mb-2">
+              <span>{stepIndex + 1} / {steps.length}</span>
+              <span>{Math.round(((stepIndex + 1) / steps.length) * 100)}%</span>
+            </div>
+            <div className="h-2 bg-gray-200 rounded-full overflow-hidden"><div className={`h-full bg-gradient-to-r ${th.gradientClass} rounded-full transition-all duration-500`} style={{ width: `${((stepIndex + 1) / steps.length) * 100}%` }}></div></div>
+          </div>
+
+          <div className="bg-white rounded-3xl p-8 shadow-xl border space-y-5">
+            {step.type === 'info' && (
+              <>
+                <h2 className="text-xl font-black text-gray-900">{step.title}</h2>
+                {step.description && <div className="text-gray-600 text-sm" dangerouslySetInnerHTML={{ __html: step.description }} />}
+                <button onClick={() => goNext()} className={`w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r ${th.gradientClass} text-white font-bold rounded-xl hover:opacity-90 shadow-lg`}>متابعة <ArrowLeft size={18} /></button>
+              </>
+            )}
+
+            {step.type === 'question' && (
+              <>
+                <h2 className="text-xl font-black text-gray-900">{step.question || step.title}</h2>
+                {step.inputType === 'radio' && step.options && (
+                  <div className="space-y-3">
+                    {step.options.map(opt => (
+                      <button key={opt.value} onClick={() => goNext(opt.value)}
+                        className={`w-full text-right px-4 py-3.5 rounded-xl border-2 text-sm font-medium transition-all ${currentAnswer?.answer === opt.value ? 'bg-rose-50 border-rose-400 text-rose-700' : 'border-gray-100 hover:border-gray-300 text-gray-700'}`}>
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {step.inputType === 'textarea' && (
+                  <div>
+                    <textarea value={currentAnswer?.answer || ''} onChange={e => setAnswers(prev => prev.find(a => a.stepId === step.id) ? prev.map(a => a.stepId === step.id ? { ...a, answer: e.target.value } : a) : [...prev, { stepId: step.id, stepTitle: step.title, answer: e.target.value }])} rows={4} className="w-full px-4 py-3 bg-gray-50 border rounded-xl text-sm" />
+                    <button onClick={() => goNext()} className={`w-full mt-3 flex items-center justify-center gap-2 py-3 bg-gradient-to-r ${th.gradientClass} text-white font-bold rounded-xl hover:opacity-90`}>متابعة <ArrowLeft size={18} /></button>
+                  </div>
+                )}
+                {(!step.inputType || step.inputType === 'select') && step.options && (
+                  <div className="space-y-3">
+                    {step.options.map(opt => (
+                      <button key={opt.value} onClick={() => goNext(opt.value)}
+                        className={`w-full text-right px-4 py-3.5 rounded-xl border-2 text-sm font-medium transition-all ${currentAnswer?.answer === opt.value ? 'bg-rose-50 border-rose-400 text-rose-700' : 'border-gray-100 hover:border-gray-300 text-gray-700'}`}>
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {(!step.inputType || step.inputType === 'text') && !step.options && (
+                  <div>
+                    <input type="text" value={currentAnswer?.answer || ''} onChange={e => setAnswers(prev => prev.find(a => a.stepId === step.id) ? prev.map(a => a.stepId === step.id ? { ...a, answer: e.target.value } : a) : [...prev, { stepId: step.id, stepTitle: step.title, answer: e.target.value }])} className="w-full px-4 py-3 bg-gray-50 border rounded-xl text-sm" placeholder="اكتب هنا..." onKeyDown={e => { if (e.key === 'Enter') goNext(); }} />
+                    <button onClick={() => goNext()} className={`w-full mt-3 flex items-center justify-center gap-2 py-3 bg-gradient-to-r ${th.gradientClass} text-white font-bold rounded-xl hover:opacity-90`}>متابعة <ArrowLeft size={18} /></button>
+                  </div>
+                )}
+              </>
+            )}
+
+            <AutoNext goNext={goNext} />
+          </div>
+
+          {stepIndex > 0 && (
+            <button onClick={() => setStepIndex(i => i - 1)} className="mt-4 w-full py-3 bg-white border rounded-xl text-gray-500 text-sm font-medium hover:bg-gray-50 flex items-center justify-center gap-2">
+              <ArrowRight size={16} /> رجوع
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // DONE
+  return (
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="text-center bg-white rounded-3xl p-10 shadow-xl max-w-md mx-4">
+        <CheckCircle size={64} className="mx-auto text-green-500 mb-4" />
+        <h2 className="text-2xl font-black text-gray-900 mb-2">تم إرسال طلبك!</h2>
+        <p className="text-gray-500">سنراجع طلبك ونتواصل معك قريباً</p>
+        <Link to="/" className={`inline-block mt-6 px-6 py-3 bg-gradient-to-r ${th.gradientClass} text-white font-bold rounded-xl hover:opacity-90`}>العودة للرئيسية</Link>
+      </div>
+    </div>
+  );
+}
+
+function AutoNext({ goNext }: { goNext: () => void }) {
+  useEffect(() => { goNext(); }, []);
+  return null;
+}
